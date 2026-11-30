@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ai-image-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // The dashboard and sign-in assets. The Worker runs first so it can require a sign-in.
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ai-image-mcp",
+      "database_id": "f8b3407c-1d88-47af-86ed-99c639fac0c4",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "ai-image-mcp-images" }],
+  "vars": {
+    // Providers and defaults. Leave empty to offer every built-in provider.
+    // See config.example.jsonc for every option.
+    "AI_IMAGE_MCP_CONFIG": {}
+  }
+  // Secrets (wrangler secret put <NAME>):
+  //   AI_IMAGE_MCP_AUTH_USERNAME, AI_IMAGE_MCP_AUTH_PASSWORD, AI_IMAGE_MCP_AUTH_SECRET
+  //   XAI_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, FAL_KEY, QUIVERAI_API_KEY (any you use)
+}
