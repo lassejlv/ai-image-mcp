@@ -1,0 +1,76 @@
+// ai-image-mcp configuration: the AI_IMAGE_MCP_CONFIG variable in wrangler.jsonc.
+//
+// Copy the object under "vars" into your wrangler.jsonc. Without a "providers" section,
+// every built-in provider (xai, codex, openai, gemini, fal, quiver) is offered and the
+// first connected one is the default. Once you define providers here, only these are
+// offered, in this order. Unknown keys are rejected, so typos fail loudly.
+//
+// API keys are Worker secrets: wrangler secret put XAI_API_KEY (or the name in api_key_env).
+{
+  "vars": {
+    "AI_IMAGE_MCP_CONFIG": {
+      // Provider used when a request does not name one.
+      "default_provider": "grok",
+
+      "output": {
+        // Return image data inline in tool results as well as saving it.
+        "inline_images": true
+      },
+
+      "providers": {
+        // SuperGrok / X Premium+ connected from the dashboard, falling back to XAI_API_KEY.
+        "grok": {
+          "type": "xai",
+          "auth": "auto", // auto | oauth | api-key
+          "model": "grok-imagine-image-2.0",
+          "defaults": { "aspect_ratio": "16:9", "quality": "medium" }
+        },
+
+        // ChatGPT plan connected from the dashboard.
+        "chatgpt": {
+          "type": "codex",
+          "defaults": { "quality": "high" }
+        },
+
+        // OpenAI Images API with an API key.
+        "openai": {
+          "type": "openai",
+          "api_key_env": "OPENAI_API_KEY",
+          "model": "gpt-image-2.6-flare"
+        },
+
+        // Any OpenAI-compatible images endpoint.
+        "together": {
+          "type": "openai",
+          "base_url": "https://api.together.xyz/v1",
+          "api_key_env": "TOGETHER_API_KEY",
+          "model": "black-forest-labs/FLUX.1-schnell"
+        },
+
+        // Google Gemini (Nano Banana).
+        "gemini": {
+          "type": "gemini",
+          "api_key_env": "GEMINI_API_KEY",
+          "model": "gemini-nano-banana-2.1",
+          "defaults": { "resolution": "2k" }
+        },
+
+        // fal.ai: any model id from fal.ai/models works as "model".
+        "flux": {
+          "type": "fal",
+          "api_key_env": "FAL_KEY",
+          "model": "fal-ai/flux/dev",
+          "timeout_secs": 600,
+          "defaults": { "extra": { "num_inference_steps": 28, "enable_safety_checker": true } }
+        },
+
+        // QuiverAI Arrow: vector SVG output. Pass "instructions" or sampling settings through "extra".
+        "vector": {
+          "type": "quiver",
+          "api_key_env": "QUIVERAI_API_KEY",
+          "model": "arrow-2"
+        }
+      }
+    }
+  }
+}
