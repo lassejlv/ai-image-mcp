@@ -2,10 +2,9 @@
 
 import { Effect, Schema } from "effect";
 
-import { PublicUrl } from "./env.ts";
 import { withContext } from "./http.ts";
 import { type GeneratedImage, ImageSettingsFields, type Setting } from "./image.ts";
-import { imageUrl, loadInput } from "./media.ts";
+import { ImageLinks, loadInput } from "./media.ts";
 import { Registry } from "./providers/index.ts";
 import { Storage } from "./storage.ts";
 
@@ -56,7 +55,7 @@ export interface Outcome {
 export const generate = Effect.fn("App.generate")(function* (args: GenerateImageArgs, inlineByDefault: boolean) {
   const registry = yield* Registry;
   const storage = yield* Storage;
-  const publicUrl = yield* PublicUrl;
+  const links = yield* ImageLinks;
 
   const { prompt, provider, model, input_images = [], include_image_data, ...settings } = args;
   const entry = yield* registry.get(provider);
@@ -68,19 +67,24 @@ export const generate = Effect.fn("App.generate")(function* (args: GenerateImage
     { provider: generation.provider, model: generation.model, prompt, settings: generation.settings },
     generation.images,
   );
+  const images = yield* Effect.forEach(generation.images, (image, i) => {
+    const id = ids[i] ?? 0;
+    return links.url(id).pipe(
+      Effect.map(
+        (url): OutputImage => ({
+          id,
+          url,
+          mime_type: image.mimeType,
+          bytes: image.data.byteLength,
+          ...(image.revisedPrompt ? { revised_prompt: image.revisedPrompt } : {}),
+        }),
+      ),
+    );
+  });
   const outcome: Outcome = {
     provider: generation.provider,
     model: generation.model,
-    images: generation.images.map((image, i) => {
-      const id = ids[i] ?? 0;
-      return {
-        id,
-        url: imageUrl(publicUrl, id),
-        mime_type: image.mimeType,
-        bytes: image.data.byteLength,
-        ...(image.revisedPrompt ? { revised_prompt: image.revisedPrompt } : {}),
-      };
-    }),
+    images,
     ...(generation.ignored.length > 0 ? { ignored_settings: generation.ignored } : {}),
   };
   const inline: ReadonlyArray<GeneratedImage> = (include_image_data ?? inlineByDefault) ? generation.images : [];

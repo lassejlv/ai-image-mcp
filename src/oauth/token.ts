@@ -1,5 +1,5 @@
-//! Signed, self-contained OAuth artifacts: client ids, authorization codes, tokens, and
-//! dashboard sessions.
+//! Signed, self-contained OAuth artifacts: client ids, authorization codes, tokens,
+//! dashboard sessions, and image links.
 //!
 //! Each is `base64url(json claims) . base64url(HMAC-SHA256)`, so the server keeps no
 //! registry of clients or tokens.
@@ -28,6 +28,8 @@ export const Claims = Schema.Union([
   Schema.Struct({ typ: Schema.Literal("refresh"), client_id: Schema.String, exp: Schema.Number }),
   /** A signed-in dashboard browser session, carried in a cookie. */
   Schema.Struct({ typ: Schema.Literal("session"), exp: Schema.Number }),
+  /** A link to one saved image, readable without a sign-in until `exp`. */
+  Schema.Struct({ typ: Schema.Literal("image"), id: Schema.Number, exp: Schema.Number }),
 ]);
 export type Claims = typeof Claims.Type;
 

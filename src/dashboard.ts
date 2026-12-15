@@ -99,22 +99,25 @@ export const routes = new Hono<HonoEnv>()
     if (issuer === undefined) return unknownAccount(c);
     return api(c, logout(issuer).pipe(Effect.map((removed) => ({ removed }))));
   })
-  .get(`${DASHBOARD_PATH}/images/:id`, async (c) => {
-    const file = await c.var.run(
-      Effect.gen(function* () {
-        const storage = yield* Storage;
-        return yield* storage.readImage(c.req.param("id"));
-      }).pipe(Effect.orElseSucceed(() => Option.none())),
-    );
-    if (Option.isNone(file)) return apiError(c, 404, "not found");
-    // Generated SVGs can carry scripts; the sandbox keeps them from running on this origin.
-    return c.body(file.value.body, 200, {
-      "Content-Type": file.value.mimeType,
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-      "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "private, max-age=31536000, immutable",
-    });
+  .get(`${DASHBOARD_PATH}/images/:id`, (c) => serveImage(c, c.req.param("id")));
+
+/** Answers with a saved image's bytes, for the dashboard and for signed image links. */
+export const serveImage = async (c: Context<HonoEnv>, id: string): Promise<Response> => {
+  const file = await c.var.run(
+    Effect.gen(function* () {
+      const storage = yield* Storage;
+      return yield* storage.readImage(id);
+    }).pipe(Effect.orElseSucceed(() => Option.none())),
+  );
+  if (Option.isNone(file)) return apiError(c, 404, "not found");
+  // Generated SVGs can carry scripts; the sandbox keeps them from running on this origin.
+  return c.body(file.value.body, 200, {
+    "Content-Type": file.value.mimeType,
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "private, max-age=31536000, immutable",
   });
+};
 
 const unknownAccount = (c: Context<HonoEnv>) =>
   apiError(c, 400, `unknown account "${c.req.param("account") ?? ""}"; use xai or codex`);

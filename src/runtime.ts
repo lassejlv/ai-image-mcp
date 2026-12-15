@@ -6,6 +6,8 @@ import { FetchHttpClient, type HttpClient } from "effect/http";
 import * as Config from "./config.ts";
 import { Bindings, type Env, PublicUrl, readVar } from "./env.ts";
 import type { AppError } from "./http.ts";
+import { ImageLinks, imageLinks } from "./media.ts";
+import type { AuthMode } from "./oauth/index.ts";
 import * as Registry from "./providers/index.ts";
 import * as Storage from "./storage.ts";
 
@@ -13,6 +15,7 @@ import * as Storage from "./storage.ts";
 export type Services =
   | Bindings
   | PublicUrl
+  | ImageLinks
   | HttpClient.HttpClient
   | Storage.Storage
   | Config.AppConfig
@@ -23,17 +26,19 @@ export const publicUrl = (env: Env, request: Request): string =>
   (readVar(env, "AI_IMAGE_MCP_PUBLIC_URL") ?? new URL(request.url).origin).replace(/\/+$/, "");
 
 /**
- * The request's services. `http` replaces the fetch-based HTTP client, which tests use to
- * stand in for providers.
+ * The request's services. `auth` decides whether image links are signed. `http` replaces
+ * the fetch-based HTTP client, which tests use to stand in for providers.
  */
 export const services = (
   env: Env,
-  request: Request,
+  url: string,
+  auth: AuthMode,
   http: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
 ): Layer.Layer<Services, AppError> => {
   const base = Layer.mergeAll(
     Layer.succeed(Bindings, env),
-    Layer.succeed(PublicUrl, publicUrl(env, request)),
+    Layer.succeed(PublicUrl, url),
+    Layer.succeed(ImageLinks, imageLinks(url, auth.kind === "oauth" ? auth.server.signer : undefined)),
     http,
   );
   const storage = Storage.layer.pipe(Layer.provide(base));

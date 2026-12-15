@@ -11,6 +11,7 @@ import { GenerateImageArgs, generate, summary } from "./app.ts";
 import { AppConfig } from "./config.ts";
 import { PublicUrl } from "./env.ts";
 import { toBase64 } from "./image.ts";
+import { IMAGE_LINK_TTL_SECS } from "./media.ts";
 import { Registry } from "./providers/index.ts";
 import type { Services } from "./runtime.ts";
 
@@ -23,7 +24,7 @@ const INSTRUCTIONS =
   "Generate and edit images with generate_image. " +
   "Call list_providers first to see which providers are connected, their models, and which settings each one supports. " +
   "Pass input_images (URLs, including image URLs this server returned, or data URIs) to edit images or use them as references. " +
-  "Results are saved and their URLs returned.";
+  `Results are saved and their URLs returned; each URL serves the image itself, without a sign-in, for ${IMAGE_LINK_TTL_SECS / 86400} days.`;
 
 const GENERATE_DESCRIPTION =
   "Generate or edit images with a configured provider (xAI Grok Imagine, ChatGPT/Codex GPT Image, OpenAI, Gemini, fal, QuiverAI for SVG, or an OpenAI-compatible service). " +
