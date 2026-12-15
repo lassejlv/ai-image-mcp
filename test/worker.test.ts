@@ -445,3 +445,53 @@ describe("subscription logins", () => {
     expect(result.isError).toBeFalsy();
   });
 });
+
+describe("codex relay", () => {
+  const CODEX = { AI_IMAGE_MCP_CONFIG: { providers: { codex: { type: "codex" } } } };
+  const access = jwt({ exp: Math.floor(Date.now() / 1000) + 3600, "https://api.openai.com/auth": { chatgpt_account_id: "acct_1" } });
+  const saveChatgpt = () =>
+    env.DB.prepare("INSERT INTO oauth_grants (issuer, tokens, version, updated_at) VALUES ('chatgpt', ?, 1, 0)")
+      .bind(JSON.stringify({ access_token: access, refresh_token: "r" }))
+      .run();
+
+  it("sends codex requests through the relay with the shared secret", async () => {
+    await saveChatgpt();
+    const { tool, http } = setup(() => json({ data: [{ b64_json: PNG_B64 }] }), {
+      ...CODEX,
+      CODEX_RELAY_URL: "https://relay.example.com/",
+      CODEX_RELAY_SECRET: "s3cret",
+    });
+    const result = await tool("generate_image", { prompt: "a fox" });
+    expect(result.isError).toBeFalsy();
+    const call = http.calls[0]!;
+    expect(call.url.href).toBe("https://relay.example.com/images/generations");
+    expect(call.request.headers.get("x-relay-secret")).toBe("s3cret");
+    expect(call.request.headers.get("authorization")).toBe(`Bearer ${access}`);
+    expect(call.request.headers.get("chatgpt-account-id")).toBe("acct_1");
+    expect(call.request.headers.get("originator")).toBe("codex_cli_rs");
+  });
+
+  it("requires the secret with a relay URL", async () => {
+    await saveChatgpt();
+    const { tool, http } = setup(() => json({ data: [{ b64_json: PNG_B64 }] }), {
+      ...CODEX,
+      CODEX_RELAY_URL: "https://relay.example.com",
+    });
+    const result = await tool("generate_image", { prompt: "a fox" });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain("CODEX_RELAY_SECRET");
+    expect(http.calls).toHaveLength(0);
+  });
+
+  it("explains chatgpt.com's block page without a relay", async () => {
+    await saveChatgpt();
+    const { tool, http } = setup(
+      () => new Response("<html><body>blocked</body></html>", { status: 403, headers: { "content-type": "text/html" } }),
+      CODEX,
+    );
+    const result = await tool("generate_image", { prompt: "a fox" });
+    expect(http.calls[0]?.url.href).toBe("https://chatgpt.com/backend-api/codex/images/generations");
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain("CODEX_RELAY_URL");
+  });
+});

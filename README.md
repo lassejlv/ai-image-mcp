@@ -7,7 +7,7 @@ An MCP server on Cloudflare Workers, written in TypeScript with [Hono](https://h
 | Provider type | Connect with | Default model |
 | --- | --- | --- |
 | `xai` | SuperGrok or X Premium+ login from the dashboard, or `XAI_API_KEY` | `grok-imagine-image-2.0` |
-| `codex` | ChatGPT plan with Codex, login from the dashboard | `gpt-image-2` |
+| `codex` | ChatGPT plan with Codex, login from the dashboard, through the [Codex relay](#codex-relay) | `gpt-image-2` |
 | `openai` | `OPENAI_API_KEY`, or any OpenAI-compatible service via `base_url` | `gpt-image-2.6-flare` |
 | `gemini` | `GEMINI_API_KEY` | `gemini-nano-banana-2.1` |
 | `fal` | `FAL_KEY`, with any model in fal's catalog | `google/nano-banana-2.1` |
@@ -88,7 +88,27 @@ Image bytes go to the `IMAGES` R2 bucket, and each image's prompt, provider, mod
 - **xai** runs OAuth device-code login against `auth.x.ai` with xAI's public client for coding agents (the one Grok Build, Hermes, and OpenClaw use) and calls `api.x.ai/v1/images/*` with the resulting token. xAI has been seen to reject some SuperGrok tiers with HTTP 403; set `XAI_API_KEY` if that happens.
 - **codex** runs the Codex CLI's device-code login against `auth.openai.com` and calls the same `chatgpt.com/backend-api/codex/images/*` endpoints the Codex CLI's image tool uses, so generations count against your ChatGPT plan instead of API credits.
 
-Both are unofficial integrations of endpoints built for first-party tools and may change without notice. The dashboard starts the login, and the page's polling drives it: each poll asks the issuer at most as often as it allows. Disconnect removes the saved login.
+Both are unofficial integrations of endpoints built for first-party tools and may change without notice.
+
+### Codex relay
+
+chatgpt.com answers every request from Cloudflare Workers with HTTP 403 and an HTML "blocked" page, before it even looks at the token, so the codex provider can't reach it from the Worker directly. [`relay/`](relay) is a dependency-free Node server that forwards the Worker's codex calls to `chatgpt.com/backend-api/codex` from a host outside Cloudflare. The ChatGPT login stays in the Worker; the relay stores nothing and only passes requests through that carry the shared secret in `X-Relay-Secret`.
+
+| Variable | Where | Meaning |
+| --- | --- | --- |
+| `CODEX_RELAY_SECRET` | relay and Worker | Shared secret, at least 32 characters (`openssl rand -hex 32`). |
+| `CODEX_RELAY_URL` | Worker | The relay's public https URL. When set, codex requests go there instead of chatgpt.com. |
+| `PORT` | relay | Listening port, default `8080`. |
+| `CODEX_RELAY_UPSTREAM` | relay | Where to forward, default `https://chatgpt.com/backend-api/codex`. |
+
+Deploy it on Coolify:
+
+1. New resource → Public repository → `https://github.com/lassejlv/ai-image-mcp`, branch `main`, build pack **Dockerfile**, base directory `/relay`.
+2. Set the port to `8080`, add a domain with https (for example `https://codex-relay.example.com`), and add the environment variable `CODEX_RELAY_SECRET`.
+3. Deploy, then check that `https://<relay>/health` answers `ok`.
+4. Point the Worker at it: `pnpm wrangler secret put CODEX_RELAY_URL` and `pnpm wrangler secret put CODEX_RELAY_SECRET` with the same secret. Secrets apply at once, without a redeploy.
+
+`relay/docker-compose.yml` runs the same image anywhere else with `CODEX_RELAY_SECRET=... docker compose up -d`. The dashboard starts the login, and the page's polling drives it: each poll asks the issuer at most as often as it allows. Disconnect removes the saved login.
 
 ## Development
 

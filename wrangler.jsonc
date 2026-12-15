@@ -28,4 +28,5 @@
   // Secrets (wrangler secret put <NAME>):
   //   AI_IMAGE_MCP_AUTH_USERNAME, AI_IMAGE_MCP_AUTH_PASSWORD, AI_IMAGE_MCP_AUTH_SECRET
   //   XAI_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, FAL_KEY, QUIVERAI_API_KEY (any you use)
+  //   CODEX_RELAY_URL, CODEX_RELAY_SECRET (codex through relay/, since chatgpt.com blocks Workers)
 }
