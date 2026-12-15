@@ -23,7 +23,17 @@
   "vars": {
     // Providers and defaults. Leave empty to offer every built-in provider.
     // See config.example.jsonc for every option.
-    "AI_IMAGE_MCP_CONFIG": {}
+    "AI_IMAGE_MCP_CONFIG": {
+      "default_provider": "codex",
+      "providers": {
+        "codex": { "type": "codex", "model": "gpt-image-2.6-flare" },
+        "xai": { "type": "xai" },
+        "quiver": { "type": "quiver" },
+        "openai": { "type": "openai" },
+        "gemini": { "type": "gemini" },
+        "fal": { "type": "fal" }
+      }
+    }
   }
   // Secrets (wrangler secret put <NAME>):
   //   AI_IMAGE_MCP_AUTH_USERNAME, AI_IMAGE_MCP_AUTH_PASSWORD, AI_IMAGE_MCP_AUTH_SECRET
