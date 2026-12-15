@@ -42,7 +42,7 @@ With `AI_IMAGE_MCP_AUTH_USERNAME` and `AI_IMAGE_MCP_AUTH_PASSWORD` set, the Work
 | Variable | Meaning |
 | --- | --- |
 | `AI_IMAGE_MCP_AUTH_USERNAME`, `AI_IMAGE_MCP_AUTH_PASSWORD` | The sign-in. Set both to require OAuth on `/mcp` and a session on `/dashboard`. |
-| `AI_IMAGE_MCP_AUTH_SECRET` | Key that signs client registrations, tokens, and sessions. Required with a sign-in, because every Worker isolate must share it. Changing it signs everyone out. |
+| `AI_IMAGE_MCP_AUTH_SECRET` | Key that signs client registrations, tokens, sessions, and image links. Required with a sign-in, because every Worker isolate must share it. Changing it signs everyone out. |
 | `AI_IMAGE_MCP_PUBLIC_URL` | The URL clients use, when it differs from the request's own origin. |
 
 Access tokens last an hour, and refresh tokens last 30 days. Client ids, codes, and tokens are HMAC-signed, so the only OAuth state stored is the list of redeemed authorization codes in D1, which keeps each code single-use until it expires. PKCE (S256) is required, redirects must go to https, loopback, or an app's own URL scheme, and each failed sign-in is delayed by a second.
@@ -71,7 +71,7 @@ Access tokens last an hour, and refresh tokens last 30 days. Client ids, codes, 
 | `extra` | Any provider-specific field, merged into the request body, e.g. Quiver's `instructions` or `temperature` | all |
 | `include_image_data` | Return image data inline (default from config) | all |
 
-A setting the chosen provider does not support is reported back as not applied rather than silently dropped. Results name each saved image by its URL, `https://<your worker>/dashboard/images/<id>`.
+A setting the chosen provider does not support is reported back as not applied rather than silently dropped. Results name each saved image by a link, `https://<your worker>/images/<id>?token=<signed token>`, that serves the image bytes with no sign-in for 7 days, so agents can download results without `include_image_data`. The token is signed for that one image, so the link can't be altered to read another. Signed-in dashboard users still see every image at `/dashboard/images/<id>`.
 
 **`list_providers`** reports each provider's connection state, its default model, the image models it offers right now, its supported settings, and how many input images it accepts. Model lists are fetched from each provider's own API: OpenAI `GET /models`, xAI `GET /image-generation-models`, Gemini `models.list`, Quiver `GET /v1/models`, and fal's model catalog. Each Worker isolate caches them for 10 minutes. The built-in list is used only when a provider isn't connected or its API fails, and for the Codex backend, which has no model listing.
 

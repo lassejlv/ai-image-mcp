@@ -114,6 +114,22 @@ export const requireSession: MiddlewareHandler<HonoEnv> = async (c, next) => {
   return c.redirect(`${DASHBOARD_PATH}/login`);
 };
 
+/** Middleware for `/images/:id`: requires an unexpired `token` signed for that image. */
+export const requireImageLink: MiddlewareHandler<HonoEnv> = async (c, next) => {
+  const auth = c.var.auth;
+  if (auth.kind !== "oauth") return next();
+  const claims = await Effect.runPromise(verify(auth.server, c.req.query("token")));
+  if (
+    Option.isSome(claims) &&
+    claims.value.typ === "image" &&
+    String(claims.value.id) === c.req.param("id") &&
+    claims.value.exp > now()
+  ) {
+    return next();
+  }
+  return c.text("invalid or expired image link", 403, { "Cache-Control": "no-store" });
+};
+
 const oauthServer = (c: Context<HonoEnv>): AuthServer | undefined =>
   c.var.auth.kind === "oauth" ? c.var.auth.server : undefined;
 

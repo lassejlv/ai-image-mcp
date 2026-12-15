@@ -1,12 +1,17 @@
 import { env } from "cloudflare:test";
+import { Effect } from "effect";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { Env } from "../src/env.ts";
 import { makeApp } from "../src/index.ts";
+import { type Claims, makeSigner } from "../src/oauth/token.ts";
 import { type Call, jwt, mockHttp, PNG, PNG_B64 } from "./mock-http.ts";
 
 const LOCAL = "http://localhost";
 const PUBLIC = "https://images.example.com";
+
+const signToken = (secret: string, claims: Claims) =>
+  Effect.runPromise(Effect.flatMap(makeSigner(secret), (signer) => signer.sign(claims)));
 
 const testEnv = (vars: Record<string, unknown> = {}): Env => ({ ...env, ...vars });
 
@@ -130,7 +135,7 @@ describe("worker", () => {
       images: [{ mime_type: "image/png", bytes: PNG.byteLength, revised_prompt: "a fox, revised" }],
     });
     const url: string = outcome.images[0].url;
-    expect(url).toMatch(/^http:\/\/localhost\/dashboard\/images\/\d+$/);
+    expect(url).toMatch(/^http:\/\/localhost\/images\/\d+$/);
     expect(result.content[0]?.text).toContain(url);
     expect(result.content[0]?.text).toContain("Not supported by openai, so not applied: aspect_ratio");
     expect(result.content[1]).toEqual({ type: "image", data: PNG_B64, mimeType: "image/png" });
@@ -313,6 +318,64 @@ describe("oauth", () => {
     const html = await request(`${PUBLIC}/dashboard/`, session);
     expect(html.status).toBe(200);
     expect(await html.text()).toContain('<script src="app.js"');
+  });
+
+  it("returns signed image links that serve the bytes without a sign-in", async () => {
+    const { request, http } = setup(openaiHandler, AUTH);
+    const now = Math.floor(Date.now() / 1000);
+    const sign = (claims: Claims) => signToken(AUTH.AI_IMAGE_MCP_AUTH_SECRET, claims);
+    const access = await sign({ typ: "access", client_id: "test", exp: now + 60 });
+    const call = async (args: Record<string, unknown>) => {
+      const response = await request(`${PUBLIC}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${access}`,
+        },
+        body: JSON.stringify(mcpRequest(1, "tools/call", { name: "generate_image", arguments: args })),
+      });
+      return ((await response.json()) as { result: McpResult }).result;
+    };
+
+    const result = await call({ prompt: "a fox", include_image_data: false });
+    expect(result.isError).toBeFalsy();
+    expect(result.content).toHaveLength(1);
+    const { id, url } = result.structuredContent!.images[0] as { id: number; url: string };
+    expect(url).toMatch(new RegExp(`^${PUBLIC}/images/${id}\\?token=[\\w-]+\\.[\\w-]+$`));
+
+    const image = await request(url);
+    expect(image.status).toBe(200);
+    expect(image.headers.get("content-type")).toBe("image/png");
+    expect(image.headers.get("content-security-policy")).toContain("sandbox");
+    expect(new Uint8Array(await image.arrayBuffer())).toEqual(PNG);
+
+    const token = new URL(url).searchParams.get("token")!;
+    const [payload, signature] = token.split(".") as [string, string];
+    const flipped = `${signature.startsWith("A") ? "B" : "A"}${signature.slice(1)}`;
+    const rejected = [
+      `${PUBLIC}/images/${id}`,
+      `${PUBLIC}/images/${id}?token=${payload}.${flipped}`,
+      `${PUBLIC}/images/${id + 1}?token=${token}`,
+      `${PUBLIC}/images/${id}?token=${await sign({ typ: "image", id, exp: now - 1 })}`,
+      `${PUBLIC}/images/${id}?token=${await sign({ typ: "session", exp: now + 60 })}`,
+      `${PUBLIC}/images/${id}?token=${await signToken("another secret", { typ: "image", id, exp: now + 60 })}`,
+    ];
+    for (const link of rejected) {
+      const response = await request(link);
+      expect(response.status, link).toBe(403);
+      expect(await response.text()).toBe("invalid or expired image link");
+    }
+
+    const dashboard = await request(`${PUBLIC}/dashboard/images/${id}`);
+    expect(dashboard.status).toBe(302);
+    expect(dashboard.headers.get("location")).toBe("/dashboard/login");
+
+    const edit = await call({ prompt: "add a hat", input_images: [url], include_image_data: false });
+    expect(edit.isError).toBeFalsy();
+    const editCall = http.calls.find((c) => c.url.pathname === "/v1/images/edits");
+    const file = (await editCall!.request.formData()).get("image[]") as unknown as File;
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(PNG);
   });
 });
 
