@@ -1,0 +1,8 @@
+services:
+  codex-relay:
+    build: .
+    restart: unless-stopped
+    environment:
+      - CODEX_RELAY_SECRET=${CODEX_RELAY_SECRET:?set CODEX_RELAY_SECRET}
+    expose:
+      - "8080"
